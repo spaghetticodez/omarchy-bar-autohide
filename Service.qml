@@ -5,7 +5,7 @@ import QtQuick
 import qs.Commons
 
 // Hide the bar. A one-pixel edge reveals it; the pointer leaving that band hides it again.
-// Third-party services only get barHidden, barSize, and position, so leave-detection
+// Third-party services only get barHidden, the bar size, and position, so leave-detection
 // is a cursor poll after the pointer leaves the edge. The poll does not cover the bar, so clicks still land.
 Item {
   id: root
@@ -46,8 +46,15 @@ Item {
     setHidden(false)
   }
 
+  // A notch can make the bar thicker on one screen. Omarchy 4.5 reports that
+  // through barSizeFor(); older shells only have barSize.
+  function bandSize(screen) {
+    const perScreen = bar && typeof bar.barSizeFor === "function"
+      ? Number(bar.barSizeFor(String(screen.name || ""))) : 0
+    return Math.max(1, perScreen || (bar && bar.barSize) || 30)
+  }
+
   function cursorInBarBand(px, py) {
-    const size = Math.max(1, (bar && bar.barSize) || 30)
     const screens = Quickshell.screens || []
     for (let i = 0; i < screens.length; ++i) {
       const s = screens[i]
@@ -58,6 +65,7 @@ Item {
       const sh = Number(s.height || 0)
       if (sw <= 0 || sh <= 0) continue
       if (px < sx || px >= sx + sw || py < sy || py >= sy + sh) continue
+      const size = bandSize(s)
       if (position === "top") return py < sy + size
       if (position === "bottom") return py >= sy + sh - size
       if (position === "left") return px < sx + size

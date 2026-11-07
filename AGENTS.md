@@ -16,7 +16,7 @@ Hermes project: **Omarchy autohide plugin** (`omarchy-autohide`). Host admin sta
 
 - Edit this repo, push `origin main`, then fast-forward the installed copy.
 - Hide and show only through `omarchy-toggle-bar`. `on` hides the bar. `off` shows it.
-- A service only gets `barHidden`, `barSize`, and `position`. Do not add hover observers or popout checks.
+- A service only gets `barHidden`, `barSize` (per screen via `barSizeFor()` since Omarchy 4.5), and `position`. Do not add hover observers or popout checks.
 - Poll `hyprctl cursorpos` only after the pointer leaves the 1px edge, every 200ms. Do not cover the bar.
 - README stays plain English.
 - Do not edit `/usr/share/omarchy`.

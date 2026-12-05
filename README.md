@@ -2,7 +2,7 @@
 
 Hides the Omarchy bar. Move the pointer to the screen edge and the bar comes back. It hides again one second after the pointer leaves.
 
-This is for Omarchy 4. It does not work with the old Waybar bar.
+This is for Omarchy 4. It is tested on Omarchy 4.6. It does not work with the old Waybar bar.
 
 Original plugin by [Eric van Riet Paap](https://github.com/ericvrp/omarchy-bar-autohide). This fork keeps that work going.
 

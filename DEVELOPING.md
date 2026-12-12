@@ -11,6 +11,10 @@
 The scripts under `scripts/` are local development helpers. Omarchy does not
 run them during normal plugin installation, updates, or removal.
 
+Run `python3 scripts/test-visibility.py` to check edge reveal, delayed hide,
+and manual hide with Qt 6's `qmltestrunner`. It runs off-screen and does not
+change your bar.
+
 Install the current working tree:
 
 ```bash

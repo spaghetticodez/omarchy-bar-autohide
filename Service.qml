@@ -111,7 +111,8 @@ Item {
   Connections {
     target: root.bar
     function onBarHiddenChanged() {
-      if (root.barHidden) {
+      // The signal can arrive before the root.barHidden binding updates.
+      if (root.bar.barHidden) {
         root.autoRevealed = false
         root.pointerInBarBand = false
       }

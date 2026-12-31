@@ -15,7 +15,8 @@ Item {
 
   property var shell: null
   property bool autoRevealed: false
-  property bool edgeHovered: false
+  property var hoveredScreens: ({})
+  readonly property bool edgeHovered: Object.values(hoveredScreens).some(function(value) { return value === true })
   property bool pointerInBarBand: false
 
   readonly property var bar: shell ? shell.bar : null
@@ -28,6 +29,17 @@ Item {
     // `on` creates the bar-off flag, which hides the bar. The command also
     // asks the shell to re-read the flag; a raw touch can be missed.
     Util.execArgv(["omarchy-toggle-bar", hidden ? "on" : "off"])
+  }
+
+  // Each screen's trigger reports hover by screen name. A single shared flag
+  // let one screen's exit clear another screen's hover, so track the set.
+  function setEdgeHovered(screenName, hovered) {
+    const key = String(screenName || "")
+    if ((hoveredScreens[key] === true) === hovered) return
+    const next = Object.assign({}, hoveredScreens)
+    if (hovered) next[key] = true
+    else delete next[key]
+    hoveredScreens = next
   }
 
   function hideBar() {
@@ -146,10 +158,12 @@ Item {
 
         HoverHandler {
           onHoveredChanged: {
-            root.edgeHovered = hovered
+            root.setEdgeHovered(modelData.name, hovered)
             if (hovered) root.showBar()
           }
         }
+
+        onDestroyed: root.setEdgeHovered(modelData.name, false)
       }
     }
   }

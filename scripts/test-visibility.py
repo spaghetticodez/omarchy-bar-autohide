@@ -6,14 +6,48 @@ import tempfile
 
 
 source = (Path(__file__).resolve().parents[1] / "Service.qml").read_text()
+
+
+def extract_function(source, name):
+    start = source.index(f"  function {name}(")
+    brace = source.index("{", start)
+    depth = 0
+    in_string = None
+    escaped = False
+    for index in range(brace, len(source)):
+        char = source[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == in_string:
+                in_string = None
+        else:
+            if char in "'\"":
+                in_string = char
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    return source[start:index + 1]
+    raise AssertionError(f"unterminated function {name}")
+
+
 # Keep Qt's signal delivery order. Replace commands with a signal and omit the
 # Wayland windows and cursor process so the test cannot toggle the real bar.
+header = source[source.index("Item {"):source.index("  function ")]
+functions = "\n".join(
+    extract_function(source, name)
+    for name in ("setEdgeHovered", "hideBar", "showBar")
+)
 logic = (
     "import QtQuick\n"
-    + source[source.index("Item {"):source.index("  function setHidden(")]
+    + header
     + "  signal setHidden(bool hidden)\n"
-    + source[source.index("  function hideBar("):source.index("  function bandSize(")]
-    + "  QtObject { id: cursorProbe; property bool running: false }\n"
+    + functions
+    + "\n  QtObject { id: cursorProbe; property bool running: false }\n"
     + source[source.index("  Timer {"):source.index("  Variants {")]
     + "}\n"
 )
@@ -27,22 +61,37 @@ TestCase {
   Logic { id: service }
   SignalSpy { id: requests; target: service; signalName: "setHidden" }
 
+  function test_edgeHoverPerScreen() {
+    service.setEdgeHovered("DP-1", true)
+    verify(service.edgeHovered, "Hovering one screen's edge must hold the bar")
+    service.setEdgeHovered("HDMI-1", true)
+    verify(service.edgeHovered)
+    service.setEdgeHovered("DP-1", false)
+    verify(service.edgeHovered, "Leaving one screen must not clear another screen's hover")
+    service.setEdgeHovered("HDMI-1", false)
+    verify(!service.edgeHovered, "Leaving the last hovered edge must release the hold")
+    service.setEdgeHovered("DP-1", true)
+    service.setEdgeHovered("DP-1", true)
+    service.setEdgeHovered("DP-1", false)
+    verify(!service.edgeHovered, "A repeated hover report must not double-count")
+  }
+
   function test_edgeReveal() {
     // Omarchy injects the shell after creating the service.
     service.shell = { bar: barState }
-    service.edgeHovered = true
+    service.setEdgeHovered("test", true)
     service.showBar()
     compare(requests.count, 1)
     compare(requests.signalArguments[0][0], false)
     barState.barHidden = false
     verify(service.autoRevealed, "Showing the bar must not cancel autohide")
 
-    service.edgeHovered = false
+    service.setEdgeHovered("test", false)
     tryCompare(requests, "count", 2, service.hideDelayMs + 500)
     compare(requests.signalArguments[1][0], true)
     barState.barHidden = true
 
-    service.edgeHovered = true
+    service.setEdgeHovered("test", true)
     service.showBar()
     barState.barHidden = false
     verify(service.autoRevealed)

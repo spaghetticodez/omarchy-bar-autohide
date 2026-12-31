@@ -1,6 +1,6 @@
 # Bar Autohide
 
-Hides the Omarchy bar. Move the pointer to the screen edge and the bar comes back. It hides again one second after the pointer leaves.
+Hides the Omarchy bar. Move the pointer to the screen edge and the bar comes back. It hides again about a second after the pointer leaves the bar.
 
 Tested on Omarchy 4.6.2. This plugin needs the Omarchy 4 bar and does not work with Waybar.
 
@@ -10,8 +10,8 @@ Original plugin by [Eric van Riet Paap](https://github.com/ericvrp/omarchy-bar-a
 
 - Hides the bar when it starts.
 - Shows the bar when the pointer touches the bar's edge.
-- Hides the bar again after the pointer leaves.
-- If you show the bar yourself, it stays visible. Hide it again to resume autohide.
+- Hides the bar again about a second after the pointer leaves the bar.
+- If you show the bar yourself while it is hidden, it stays visible. Hide it again, then touch the screen edge to bring it back.
 - Works on the top, bottom, left, or right edge, and on more than one screen.
 - Turning the plugin off shows the bar.
 

@@ -12,26 +12,29 @@ def extract_function(source, name):
     start = source.index(f"  function {name}(")
     brace = source.index("{", start)
     depth = 0
-    in_string = None
+    in_string = False
     escaped = False
-    for index in range(brace, len(source)):
+    index = brace
+    while index < len(source):
         char = source[index]
         if in_string:
             if escaped:
                 escaped = False
             elif char == "\\":
                 escaped = True
-            elif char == in_string:
-                in_string = None
-        else:
-            if char in "'\"":
-                in_string = char
-            elif char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    return source[start:index + 1]
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif source.startswith("//", index):
+            index = source.index("\n", index)
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[start:index + 1]
+        index += 1
     raise AssertionError(f"unterminated function {name}")
 
 
@@ -40,12 +43,12 @@ def extract_function(source, name):
 header = source[source.index("Item {"):source.index("  function ")]
 functions = "\n".join(
     extract_function(source, name)
-    for name in ("setEdgeHovered", "hideBar", "showBar")
+    for name in ("setEdgeHovered", "requestHidden", "pumpToggle", "hideBar", "showBar")
 )
 logic = (
     "import QtQuick\n"
     + header
-    + "  signal setHidden(bool hidden)\n"
+    + "  signal issueToggle(bool hidden)\n"
     + functions
     + "\n  QtObject { id: cursorProbe; property bool running: false }\n"
     + source[source.index("  Timer {"):source.index("  Variants {")]
@@ -59,7 +62,7 @@ TestCase {
   name: "Visibility"
   QtObject { id: barState; property bool barHidden: true }
   Logic { id: service }
-  SignalSpy { id: requests; target: service; signalName: "setHidden" }
+  SignalSpy { id: requests; target: service; signalName: "issueToggle" }
 
   function test_edgeHoverPerScreen() {
     service.setEdgeHovered("DP-1", true)
@@ -76,19 +79,50 @@ TestCase {
     verify(!service.edgeHovered, "A repeated hover report must not double-count")
   }
 
+  function test_rapidHideShowCoalesces() {
+    // Omarchy injects the shell after creating the service.
+    service.shell = { bar: barState }
+    barState.barHidden = true
+    const before = requests.count
+    service.requestHidden(true)
+    compare(requests.count, before, "Already hidden must not issue a toggle")
+
+    service.setEdgeHovered("test", true)
+    service.showBar()
+    compare(requests.count, before + 1)
+    compare(requests.signalArguments[before][0], false)
+
+    // A hide intent arrives before the show toggle has landed. Coalesce it
+    // instead of issuing a second, racing toggle.
+    service.requestHidden(true)
+    compare(requests.count, before + 1, "A pending toggle must not be duplicated")
+
+    // The show confirms: pump the coalesced hide.
+    barState.barHidden = false
+    compare(requests.count, before + 2)
+    compare(requests.signalArguments[before + 1][0], true)
+
+    // The hide confirms: nothing more to issue.
+    barState.barHidden = true
+    compare(requests.count, before + 2)
+    service.setEdgeHovered("test", false)
+  }
+
   function test_edgeReveal() {
     // Omarchy injects the shell after creating the service.
     service.shell = { bar: barState }
+    barState.barHidden = true
+    const before = requests.count
     service.setEdgeHovered("test", true)
     service.showBar()
-    compare(requests.count, 1)
-    compare(requests.signalArguments[0][0], false)
+    compare(requests.count, before + 1)
+    compare(requests.signalArguments[before][0], false)
     barState.barHidden = false
     verify(service.autoRevealed, "Showing the bar must not cancel autohide")
 
     service.setEdgeHovered("test", false)
-    tryCompare(requests, "count", 2, service.hideDelayMs + 500)
-    compare(requests.signalArguments[1][0], true)
+    tryCompare(requests, "count", before + 2, service.hideDelayMs + 500)
+    compare(requests.signalArguments[before + 1][0], true)
     barState.barHidden = true
 
     service.setEdgeHovered("test", true)

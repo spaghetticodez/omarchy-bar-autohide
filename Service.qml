@@ -15,6 +15,9 @@ Item {
 
   property var shell: null
   property bool autoRevealed: false
+  property bool togglePending: false
+  property bool issuedHidden: false
+  property bool desiredHidden: false
   property var hoveredScreens: ({})
   readonly property bool edgeHovered: Object.values(hoveredScreens).some(function(value) { return value === true })
   property bool pointerInBarBand: false
@@ -25,10 +28,34 @@ Item {
   readonly property bool barHidden: !!(bar && bar.barHidden)
   readonly property bool holding: edgeHovered || pointerInBarBand
 
-  function setHidden(hidden) {
-    // `on` creates the bar-off flag, which hides the bar. The command also
-    // asks the shell to re-read the flag; a raw touch can be missed.
+  // Issue one omarchy-toggle-bar command. `on` creates the bar-off flag,
+  // which hides the bar. The command also asks the shell to re-read the
+  // flag; a raw touch can be missed. Callers must go through requestHidden()
+  // so toggles never race; only Component.onDestruction calls this directly.
+  function issueToggle(hidden) {
     Util.execArgv(["omarchy-toggle-bar", hidden ? "on" : "off"])
+  }
+
+  // Record the latest visibility intent. While a toggle is in flight, newer
+  // intents coalesce into desiredHidden and are pumped when the in-flight
+  // toggle is confirmed by barHiddenChanged (or the timeout fires).
+  function requestHidden(hidden) {
+    desiredHidden = hidden
+    pumpToggle()
+  }
+
+  function pumpToggle(knownHidden) {
+    if (togglePending) return
+    // Already in the desired state. Before the shell injects bar, barHidden
+    // reads false, so issue anyway in that case. knownHidden lets the
+    // barHiddenChanged handler pass the signal's source value, which can
+    // arrive before the barHidden binding updates.
+    const currentHidden = knownHidden !== undefined ? knownHidden : barHidden
+    if (shell && currentHidden === desiredHidden) return
+    issuedHidden = desiredHidden
+    togglePending = true
+    toggleTimeout.restart()
+    issueToggle(desiredHidden)
   }
 
   // Each screen's trigger reports hover by screen name. A single shared flag
@@ -46,16 +73,18 @@ Item {
     if (!autoRevealed || barHidden || holding) return
     autoRevealed = false
     pointerInBarBand = false
-    setHidden(true)
+    requestHidden(true)
   }
 
   function showBar() {
     if (!barHidden) {
       autoRevealed = true
+      // A pending hide would otherwise land under the pointer. Cancel it.
+      if (togglePending && desiredHidden) desiredHidden = false
       return
     }
     autoRevealed = true
-    setHidden(false)
+    requestHidden(false)
   }
 
   // A notch can make the bar thicker on one screen. Omarchy 4.5 reports that
@@ -107,6 +136,23 @@ Item {
   }
 
   Timer {
+    id: toggleTimeout
+    interval: 2000
+    onTriggered: {
+      if (!root.togglePending) return
+      // No confirmation yet (shell not injected, or the toggle changed
+      // nothing). Keep waiting while bar is unknown; otherwise assume the
+      // toggle landed and pump any newer intent.
+      if (!root.bar) {
+        restart()
+        return
+      }
+      root.togglePending = false
+      if (root.desiredHidden !== root.barHidden) root.pumpToggle()
+    }
+  }
+
+  Timer {
     interval: 200
     repeat: true
     running: root.autoRevealed && !root.barHidden && !root.edgeHovered
@@ -124,9 +170,18 @@ Item {
     target: root.bar
     function onBarHiddenChanged() {
       // The signal can arrive before the root.barHidden binding updates.
-      if (root.bar.barHidden) {
+      const hidden = root.bar.barHidden
+      if (hidden) {
         root.autoRevealed = false
         root.pointerInBarBand = false
+      }
+      // Only a change matching the in-flight toggle confirms it. An external
+      // change leaves togglePending alone, so a racing command still owns
+      // the next pump (bounded by toggleTimeout).
+      if (root.togglePending && hidden === root.issuedHidden) {
+        root.togglePending = false
+        if (root.desiredHidden !== hidden)
+          root.pumpToggle(hidden)
       }
     }
   }
@@ -168,6 +223,7 @@ Item {
     }
   }
 
-  Component.onCompleted: root.setHidden(true)
-  Component.onDestruction: root.setHidden(false)
+  Component.onCompleted: root.requestHidden(true)
+  // The service is dying, so bypass the queue and show the bar directly.
+  Component.onDestruction: root.issueToggle(false)
 }

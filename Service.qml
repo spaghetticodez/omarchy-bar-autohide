@@ -90,9 +90,28 @@ Item {
   // A notch can make the bar thicker on one screen. Omarchy 4.5 reports that
   // through barSizeFor(); older shells only have barSize.
   function bandSize(screen) {
-    const perScreen = bar && typeof bar.barSizeFor === "function"
-      ? Number(bar.barSizeFor(String(screen.name || ""))) : 0
-    return Math.max(1, perScreen || (bar && bar.barSize) || 30)
+    let size = 0
+    if (bar && typeof bar.barSizeFor === "function") {
+      const perScreen = Number(bar.barSizeFor(String(screen.name || "")))
+      if (Number.isFinite(perScreen) && perScreen > 0) size = perScreen
+    }
+    if (!size && bar) {
+      const fallback = Number(bar.barSize)
+      if (Number.isFinite(fallback) && fallback > 0) size = fallback
+    }
+    return Math.max(1, size || 30)
+  }
+
+  // Parse `hyprctl cursorpos` output. Returns [x, y], or null when the
+  // sample carries no position, so callers fail closed instead of keeping
+  // the last answer.
+  function parseCursorSample(text) {
+    const parts = String(text || "").trim().split(",")
+    if (parts.length < 2 || parts[0].trim() === "" || parts[1].trim() === "") return null
+    const px = Number(parts[0])
+    const py = Number(parts[1])
+    if (Number.isNaN(px) || Number.isNaN(py)) return null
+    return [px, py]
   }
 
   function cursorInBarBand(px, py) {
@@ -123,14 +142,12 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         if (!root.autoRevealed || root.barHidden) return
-        const parts = String(this.text || "").trim().split(",")
-        const px = Number(parts[0])
-        const py = Number(parts[1])
-        if (parts.length < 2 || Number.isNaN(px) || Number.isNaN(py)) {
+        const sample = root.parseCursorSample(this.text)
+        if (!sample) {
           root.pointerInBarBand = false
           return
         }
-        root.pointerInBarBand = root.cursorInBarBand(px, py)
+        root.pointerInBarBand = root.cursorInBarBand(sample[0], sample[1])
       }
     }
   }

@@ -7,7 +7,7 @@
 set -uo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-TMPROOT=$(mktemp -d "${TMPDIR:?}/autohide-dev-scripts.XXXXXXXX")
+TMPROOT=$(mktemp -d "${TMPDIR:-/tmp}/autohide-dev-scripts.XXXXXXXX")
 trap 'rm -rf "$TMPROOT"' EXIT
 
 failures=0

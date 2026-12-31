@@ -69,6 +69,23 @@ Item {
     hoveredScreens = next
   }
 
+  // Drop hover entries for screens that no longer exist, so a trigger
+  // destroyed while hovered (for example a screen unplug) cannot pin
+  // edgeHovered true forever.
+  function pruneHoveredScreens(screenNames) {
+    const present = {}
+    for (const name of screenNames || []) present[String(name || "")] = true
+    let changed = false
+    const next = Object.assign({}, hoveredScreens)
+    for (const key of Object.keys(next)) {
+      if (!present[key]) {
+        delete next[key]
+        changed = true
+      }
+    }
+    if (changed) hoveredScreens = next
+  }
+
   function hideBar() {
     if (!autoRevealed || barHidden || holding) return
     autoRevealed = false
@@ -203,6 +220,13 @@ Item {
     }
   }
 
+  Connections {
+    target: Quickshell
+    function onScreensChanged() {
+      root.pruneHoveredScreens(Quickshell.screens.map(function(screen) { return screen ? screen.name : "" }))
+    }
+  }
+
   Variants {
     model: Quickshell.screens
 
@@ -234,8 +258,6 @@ Item {
             if (hovered) root.showBar()
           }
         }
-
-        onDestroyed: root.setEdgeHovered(modelData.name, false)
       }
     }
   }

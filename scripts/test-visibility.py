@@ -43,15 +43,34 @@ def extract_function(source, name):
 header = source[source.index("Item {"):source.index("  function ")]
 functions = "\n".join(
     extract_function(source, name)
-    for name in ("setEdgeHovered", "requestHidden", "pumpToggle", "hideBar", "showBar")
+    for name in ("setEdgeHovered", "pruneHoveredScreens", "requestHidden", "pumpToggle", "hideBar", "showBar")
 )
+# The production Connections listens on the Quickshell singleton, which
+# cannot be stubbed in the off-screen Logic (ids cannot start uppercase).
+# Drop that block; pruneHoveredScreens() itself is tested directly.
+timers = source[source.index("  Timer {"):source.index("  Variants {")]
+marker = "  Connections {\n    target: Quickshell"
+start = timers.index(marker)
+brace = timers.index("{", start)
+depth = 0
+for index in range(brace, len(timers)):
+    if timers[index] == "{":
+        depth += 1
+    elif timers[index] == "}":
+        depth -= 1
+        if depth == 0:
+            timers = timers[:start] + timers[index + 1:]
+            break
+else:
+    raise AssertionError("unterminated Quickshell Connections block")
+
 logic = (
     "import QtQuick\n"
     + header
     + "  signal issueToggle(bool hidden)\n"
     + functions
     + "\n  QtObject { id: cursorProbe; property bool running: false }\n"
-    + source[source.index("  Timer {"):source.index("  Variants {")]
+    + timers
     + "}\n"
 )
 
@@ -77,6 +96,15 @@ TestCase {
     service.setEdgeHovered("DP-1", true)
     service.setEdgeHovered("DP-1", false)
     verify(!service.edgeHovered, "A repeated hover report must not double-count")
+  }
+
+  function test_hoverPruneOnScreensChanged() {
+    service.setEdgeHovered("DP-1", true)
+    service.setEdgeHovered("HDMI-1", true)
+    service.pruneHoveredScreens(["HDMI-1"])
+    verify(service.edgeHovered, "Pruning a removed screen must keep the surviving hover")
+    service.pruneHoveredScreens([])
+    verify(!service.edgeHovered, "Pruning every screen must release the hold")
   }
 
   function test_rapidHideShowCoalesces() {

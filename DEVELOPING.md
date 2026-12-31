@@ -11,9 +11,16 @@
 The scripts under `scripts/` are local development helpers. Omarchy does not
 run them during normal plugin installation, updates, or removal.
 
-Run `python3 scripts/test-visibility.py` to check edge reveal, delayed hide,
-and manual hide with Qt 6's `qmltestrunner`. It runs off-screen and does not
-change your bar.
+Run `python3 scripts/test-visibility.py` to check edge reveal, delayed
+hide, and manual hide, and `python3 scripts/test-geometry.py` to check
+the bar band geometry and cursor parsing, with Qt 6's `qmltestrunner`.
+They run off-screen and do not change your bar. `scripts/test-dev-scripts.sh`
+checks the development installer and uninstaller in isolated homes.
+
+GitHub Actions runs only the portable checks: shell syntax, manifest
+JSON, Python syntax, and `scripts/test-dev-scripts.sh`. The
+`qmltestrunner` tests and `qmllint` need this host's Qt and Quickshell,
+so run them locally before pushing QML changes.
 
 Install the current working tree:
 
@@ -24,6 +31,9 @@ Install the current working tree:
 The development installer:
 
 - Copies the plugin to `~/.config/omarchy/plugins/ericvrp.bar-autohide`.
+- Validates the copied plugin and refuses a malformed `shell.json`
+  (a non-object top level, or a `plugins` value that is not a list)
+  before changing anything.
 - Adds `{ "id": "ericvrp.bar-autohide" }` to the existing `plugins` array in
   `~/.config/omarchy/shell.json` without replacing other settings.
 - Removes the legacy `autohide` development installation and configuration.
@@ -39,8 +49,8 @@ Remove the local development installation with:
 ./scripts/dev-uninstall.sh
 ```
 
-The uninstaller removes both current and legacy development installations,
-updates the shell configuration, and restarts the shell.
+The uninstaller shows the bar, removes both current and legacy development
+installations, updates the shell configuration, and restarts the shell.
 
 Pass `--no-restart` to either helper when testing configuration changes without
 restarting the live shell.

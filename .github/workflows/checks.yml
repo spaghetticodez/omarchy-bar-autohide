@@ -1,0 +1,22 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: bash -n scripts/*.sh
+      - name: Manifest JSON
+        run: python3 -m json.tool manifest.json > /dev/null
+      - name: Python syntax
+        run: python3 -m py_compile scripts/test-visibility.py scripts/test-geometry.py
+      - name: Dev-script tests
+        run: bash scripts/test-dev-scripts.sh
+      # scripts/test-visibility.py, scripts/test-geometry.py and qmllint
+      # need an Omarchy host (qmltestrunner, the shell's qs imports), so
+      # they are run locally. See DEVELOPING.md.
